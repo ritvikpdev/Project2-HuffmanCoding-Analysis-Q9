@@ -1,0 +1,106 @@
+import heapq
+import random
+import math
+import time
+import statistics
+import matplotlib.pyplot as plt
+
+# Module purpose:
+# Run an experimental timing analysis of building a Huffman tree (using a min-heap) and compare measured runtimes against the theoretical n * log2(n) growth.
+
+# Build Huffman Tree 
+def build_huffman_tree(freqs):
+    """
+    Build a Huffman tree cost by repeatedly combining the two smallest frequencies.
+    The input 'freqs' is a list of numeric frequencies; it will be heapified (mutated).
+    The function returns the total combined frequency (the final root frequency),
+    which reflects the aggregate cost produced by the pairwise merges.
+    """
+    # Turn the list into a min-heap of frequencies
+    heapq.heapify(freqs)
+    # Repeatedly remove two smallest and push their sum until one element remains
+    while len(freqs) > 1:
+        left = heapq.heappop(freqs)   # smallest
+        right = heapq.heappop(freqs)  # second smallest
+        heapq.heappush(freqs, left + right)
+    return freqs[0] if freqs else 0  # return 0 for empty input
+
+
+# Experimental Analysis
+def run_experiment():
+    # Input sizes to test; chosen to span small to moderately large n
+    input_sizes = [100, 250, 500, 1000, 2500, 5000, 7500, 10000, 12500, 15000, 17500, 20000]
+    measure_iter = 10                  # number of repeated measurements per size
+    random.seed(42)                    # fixed seed for reproducibility
+
+    median_times = []
+
+    for n in input_sizes:
+        # Pre-generate random frequencies to use across repetitions (avoids re-sampling noise)
+        base_freqs = [random.randint(1, 1000) for _ in range(n)]
+        times = []
+
+        # Measure runtime multiple times and record durations (nanoseconds)
+        for _ in range(measure_iter):
+            freqs = list(base_freqs)  # copy to avoid heap mutation between runs
+            start = time.perf_counter_ns()
+            build_huffman_tree(freqs)
+            end = time.perf_counter_ns()
+            times.append(end - start)
+
+        # Use the median time to reduce the effect of outliers / scheduling noise
+        median_time = statistics.median(times)
+        median_times.append(median_time)
+        print(f"n={n:6d} | median={median_time:10.0f} ns")
+
+    return input_sizes, median_times
+
+
+
+# Theoretical vs Experimental Comparison
+def compare_theoretical(input_sizes, exp_times):
+    # The expected growth for heap-based Huffman building is O(n log n)
+    theoretical = [n * math.log2(n) for n in input_sizes]
+
+    # Compute a least-squares scaling constant C so the theoretical curve can be compared visually (scaled) to the measured timings.
+    numerator = sum(t * e for t, e in zip(theoretical, exp_times))
+    denominator = sum(t * t for t in theoretical)
+    C = numerator / denominator
+
+    scaled_theoretical = [t * C for t in theoretical]
+    print(f"\nNormalization constant (C) = {C:.4f}")
+    return theoretical, scaled_theoretical, C
+
+
+# Plot Results
+def plot_results(n, exp, theo_scaled):
+    # Linear-scale comparison
+    plt.figure(figsize=(10, 5))
+    plt.plot(n, theo_scaled, 'bo-', label='Theoretical (scaled)')
+    plt.plot(n, exp, 'rx--', label='Experimental (actual)')
+    plt.xlabel("Input Size (n)")
+    plt.ylabel("Time (nanoseconds)")
+    plt.title("Huffman Coding – Theoretical vs Experimental Time Complexity")
+    plt.legend()
+    plt.grid(True)
+    plt.tight_layout()
+    plt.show()
+
+    # Log-log plot to inspect polynomial scaling and slope
+    plt.figure(figsize=(10, 5))
+    plt.loglog(n, theo_scaled, 'bo-', label='Theoretical (scaled)')
+    plt.loglog(n, exp, 'rx--', label='Experimental (actual)')
+    plt.xlabel("Input Size (n) (log scale)")
+    plt.ylabel("Time (log scale)")
+    plt.title("Log-Log Plot – Theoretical vs Experimental Growth")
+    plt.legend()
+    plt.grid(True, which="both", ls="--")
+    plt.tight_layout()
+    plt.show()
+
+# Main Execution
+if __name__ == "__main__":
+    # Run the full experiment pipeline: measure, compare, and plot
+    n_values, exp_times = run_experiment()
+    theoretical, scaled_theoretical, C = compare_theoretical(n_values, exp_times)
+    plot_results(n_values, exp_times, scaled_theoretical)
